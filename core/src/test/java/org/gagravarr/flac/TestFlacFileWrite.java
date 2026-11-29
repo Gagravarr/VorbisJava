@@ -1,0 +1,222 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.gagravarr.flac;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Arrays;
+
+import junit.framework.TestCase;
+
+import org.gagravarr.ogg.OggFile;
+import org.gagravarr.ogg.OggPacket;
+
+/**
+ * Tests for writing and round-tripping with FlacOggFile and FLAC metadata blocks
+ */
+public class TestFlacFileWrite extends TestCase {
+    private InputStream getTestOggFile() throws IOException {
+        return this.getClass().getResourceAsStream("/testFLAC.oga");
+    }
+
+    public void testReadWrite() throws IOException {
+        OggFile in = new OggFile(getTestOggFile());
+        FlacOggFile flacIN = new FlacOggFile(in);
+
+        int firstPacketSize = flacIN.getFirstPacket().getData().length;
+        int tagsSize = flacIN.getTags().getData().length;
+
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        FlacOggFile flacOUT = new FlacOggFile(
+                baos,
+                flacIN.getInfo(),
+                flacIN.getTags()
+        );
+
+        FlacAudioFrame frame;
+        while ((frame = flacIN.getNextAudioPacket()) != null) {
+            flacOUT.writeAudioData(frame);
+        }
+
+        flacIN.close();
+        flacOUT.close();
+
+        assertEquals(firstPacketSize, flacOUT.getFirstPacket().getData().length);
+        assertEquals(tagsSize, flacOUT.getTags().getData().length);
+    }
+
+    public void testReadWriteRead() throws IOException {
+        OggFile in = new OggFile(getTestOggFile());
+        FlacOggFile flacOrig = new FlacOggFile(in);
+
+        int origSid = flacOrig.getSid();
+        int firstPacketSize = flacOrig.getFirstPacket().getData().length;
+        int tagsSize = flacOrig.getTags().getData().length;
+        byte[] origSignature = flacOrig.getInfo().getSignature().clone();
+
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        FlacOggFile flacOUT = new FlacOggFile(
+                baos,
+                origSid,
+                flacOrig.getInfo(),
+                flacOrig.getTags()
+        );
+
+        FlacAudioFrame frame;
+        byte[] origFrameData = null;
+        while ((frame = flacOrig.getNextAudioPacket()) != null) {
+            origFrameData = frame.getData().clone();
+            flacOUT.writeAudioData(frame);
+        }
+
+        flacOrig.close();
+        flacOUT.close();
+
+        // Re-open the written Ogg FLAC stream
+        FlacOggFile flacIN = new FlacOggFile(new OggFile(
+                new ByteArrayInputStream(baos.toByteArray())
+        ));
+
+        assertEquals(origSid, flacIN.getSid());
+        assertEquals(1, flacIN.getFirstPacket().getMajorVersion());
+        assertEquals(0, flacIN.getFirstPacket().getMinorVersion());
+        assertEquals("1.0", flacIN.getInfo().getVersionString());
+
+        assertEquals(0x1000, flacIN.getInfo().getMinimumBlockSize());
+        assertEquals(0x1000, flacIN.getInfo().getMaximumBlockSize());
+        assertEquals(0x084e, flacIN.getInfo().getMinimumFrameSize());
+        assertEquals(0x084e, flacIN.getInfo().getMaximumFrameSize());
+        assertEquals(44100, flacIN.getInfo().getSampleRate());
+        assertEquals(16, flacIN.getInfo().getBitsPerSample());
+        assertEquals(2, flacIN.getInfo().getNumChannels());
+        assertEquals(0x3c0, flacIN.getInfo().getNumberOfSamples());
+        assertTrue(Arrays.equals(origSignature, flacIN.getInfo().getSignature()));
+
+        assertEquals("Test Title", flacIN.getTags().getTitle());
+        assertEquals("Test Artist", flacIN.getTags().getArtist());
+        assertEquals("Test Album", flacIN.getTags().getAlbum());
+        assertEquals(7, flacIN.getTags().getAllComments().size());
+
+        // Check audio data survived intact
+        FlacAudioFrame readFrame = flacIN.getNextAudioPacket();
+        assertNotNull(readFrame);
+        assertEquals(44100, readFrame.getSampleRate());
+        assertEquals(960, readFrame.getBlockSize());
+        assertEquals(16, readFrame.getBitsPerSample());
+        assertEquals(2, readFrame.getNumChannels());
+        assertTrue(Arrays.equals(origFrameData, readFrame.getData()));
+        assertNull(flacIN.getNextAudioPacket());
+
+        // Check packet sizes stayed consistent
+        assertEquals(firstPacketSize, flacIN.getFirstPacket().getData().length);
+        assertEquals(tagsSize, flacIN.getTags().getData().length);
+
+        flacIN.close();
+    }
+
+    public void testWriteFromScratch() throws IOException {
+        FlacOggInfo info = new FlacOggInfo();
+        info.setMinimumBlockSize(4096);
+        info.setMaximumBlockSize(4096);
+        info.setMinimumFrameSize(128);
+        info.setMaximumFrameSize(8192);
+        info.setSampleRate(96000);
+        info.setNumChannels(6);
+        info.setBitsPerSample(24);
+        // Test >32-bit sample count (36-bit field)
+        long sampleCount = (3L << 32) + 0x12345678L;
+        info.setNumberOfSamples(sampleCount);
+        byte[] sig = new byte[16];
+        for (int i = 0; i < 16; i++) {
+            sig[i] = (byte)(i + 1);
+        }
+        info.setSignature(sig);
+
+        FlacTags tags = new FlacTags();
+        tags.setVendor("VorbisJava Test");
+        tags.addComment("title", "Scratch Track");
+        tags.addComment("artist", "Tester");
+
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        FlacOggFile out = new FlacOggFile(baos, info, tags);
+        out.getFirstPacket().setNumberOfHeaderBlocks(1);
+        out.close();
+
+        FlacOggFile in = new FlacOggFile(new OggFile(
+                new ByteArrayInputStream(baos.toByteArray())
+        ));
+
+        assertEquals(1, in.getFirstPacket().getMajorVersion());
+        assertEquals(0, in.getFirstPacket().getMinorVersion());
+        assertEquals(1, in.getFirstPacket().getNumberOfHeaderBlocks());
+
+        assertEquals(4096, in.getInfo().getMinimumBlockSize());
+        assertEquals(4096, in.getInfo().getMaximumBlockSize());
+        assertEquals(128, in.getInfo().getMinimumFrameSize());
+        assertEquals(8192, in.getInfo().getMaximumFrameSize());
+        assertEquals(96000, in.getInfo().getSampleRate());
+        assertEquals(6, in.getInfo().getNumChannels());
+        assertEquals(24, in.getInfo().getBitsPerSample());
+        assertEquals(sampleCount, in.getInfo().getNumberOfSamples());
+        assertTrue(Arrays.equals(sig, in.getInfo().getSignature()));
+
+        assertEquals("VorbisJava Test", in.getTags().getVendor());
+        assertEquals("Scratch Track", in.getTags().getTitle());
+        assertEquals("Tester", in.getTags().getArtist());
+        assertNull(in.getNextAudioPacket());
+
+        in.close();
+    }
+
+    public void testFirstPacketAndMetadataBlockRoundTrip() throws IOException {
+        FlacFirstOggPacket first = new FlacFirstOggPacket();
+        first.setMajorVersion(1);
+        first.setMinorVersion(2);
+        first.setNumberOfHeaderBlocks(3);
+        first.getInfo().setSampleRate(48000);
+        first.getInfo().setNumChannels(1);
+        first.getInfo().setBitsPerSample(16);
+        first.getInfo().setNumberOfSamples(48000);
+
+        OggPacket pkt = first.write();
+        assertTrue(FlacFirstOggPacket.isFlacSpecial(pkt));
+
+        FlacFirstOggPacket parsed = new FlacFirstOggPacket(pkt);
+        assertEquals(1, parsed.getMajorVersion());
+        assertEquals(2, parsed.getMinorVersion());
+        assertEquals(3, parsed.getNumberOfHeaderBlocks());
+        assertEquals(48000, parsed.getInfo().getSampleRate());
+        assertEquals(1, parsed.getInfo().getNumChannels());
+        assertEquals(16, parsed.getInfo().getBitsPerSample());
+        assertEquals(48000, parsed.getInfo().getNumberOfSamples());
+
+        // FlacMetadataBlock round-trip for STREAMINFO and unhandled block
+        byte[] infoBlockBytes = parsed.getInfo().getData();
+        FlacMetadataBlock recreatedInfo = FlacMetadataBlock.create(new ByteArrayInputStream(infoBlockBytes));
+        assertEquals(FlacInfo.class, recreatedInfo.getClass());
+        assertEquals(48000, ((FlacInfo)recreatedInfo).getSampleRate());
+
+        FlacUnhandledMetadataBlock padding = new FlacUnhandledMetadataBlock(
+                (byte)(FlacMetadataBlock.PADDING | FlacMetadataBlock.MASK_LASTBLOCK),
+                new byte[] { 0, 0, 0, 0, 0 }
+        );
+        byte[] padBytes = padding.getData();
+        assertEquals(9, padBytes.length);
+        FlacMetadataBlock recreatedPad = FlacMetadataBlock.create(new ByteArrayInputStream(padBytes));
+        assertEquals(FlacMetadataBlock.PADDING, recreatedPad.getType());
+        assertTrue(recreatedPad.isLastMetadataBlock());
+    }
+}

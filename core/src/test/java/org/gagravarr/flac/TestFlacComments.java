@@ -13,12 +13,16 @@
  */
 package org.gagravarr.flac;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 
 import junit.framework.TestCase;
 
+import org.gagravarr.ogg.IOUtils;
 import org.gagravarr.ogg.OggFile;
+import org.gagravarr.ogg.OggPacket;
 import org.gagravarr.ogg.OggPacketReader;
 
 public class TestFlacComments extends TestCase {
@@ -87,5 +91,73 @@ public class TestFlacComments extends TestCase {
         assertEquals("Another Test Comment", tags.getComments("COMMent").get(1));
     }
 
-    // TODO Write related tests
+    public void testModify() throws IOException {
+        FlacTags tags = new FlacTags();
+
+        assertEquals(0, tags.getComments("a").size());
+        assertEquals(0, tags.getAllComments().size());
+        assertNull(tags.getAlbum());
+
+        tags.addComment("a", "1");
+        tags.addComment("A", "2");
+        assertEquals(2, tags.getComments("A").size());
+        assertEquals("1", tags.getComments("a").get(0));
+        assertEquals("2", tags.getComments("a").get(1));
+
+        tags.setComments("a", new ArrayList<String>());
+        assertEquals(0, tags.getComments("a").size());
+        tags.addComment("tracknumber", "07");
+        assertEquals("07", tags.getTrackNumber());
+        assertEquals(7, tags.getTrackNumberNumeric());
+
+        tags.removeComments("A");
+        tags.removeAllComments();
+        assertEquals(0, tags.getAllComments().size());
+        assertEquals(-1, tags.getTrackNumberNumeric());
+    }
+
+    public void testWrite() throws IOException {
+        FlacTags tags = new FlacTags();
+        tags.setVendor("A1");
+        tags.addComment("b", "c2a");
+        tags.addComment("B", "c2b");
+        tags.addComment("1", "c1");
+
+        OggPacket p = tags.write();
+        byte[] data = p.getData();
+        // 4 byte FLAC metadata header + (4+2) vendor + 4 count + (4+4) + (4+5) + (4+5)
+        int expectedLength = 4 + 6 + 4 + 8 + 9 + 9;
+        assertEquals(expectedLength, data.length);
+        assertEquals(FlacMetadataBlock.VORBIS_COMMENT, data[0]);
+        assertEquals(expectedLength - 4, IOUtils.getInt3BE(data, 1));
+
+        // Round-trip via OggPacket
+        FlacTags parsed = new FlacTags(new OggPacket(data));
+        assertEquals("A1", parsed.getVendor());
+        assertEquals(1, parsed.getComments("1").size());
+        assertEquals("c1", parsed.getComments("1").get(0));
+        assertEquals(2, parsed.getComments("b").size());
+        assertEquals("c2a", parsed.getComments("b").get(0));
+        assertEquals("c2b", parsed.getComments("b").get(1));
+
+        // Round-trip via FlacMetadataBlock.create (with LASTBLOCK flag set)
+        byte[] lastBlockData = data.clone();
+        lastBlockData[0] = (byte)(lastBlockData[0] | FlacMetadataBlock.MASK_LASTBLOCK);
+        FlacMetadataBlock block = FlacMetadataBlock.create(new ByteArrayInputStream(lastBlockData));
+        assertTrue(block.isLastMetadataBlock());
+        assertEquals(FlacMetadataBlock.VORBIS_COMMENT, block.getType());
+        FlacTags fromMeta = ((FlacTags.FlacTagsAsMetadata)block).getTags();
+        assertEquals("A1", fromMeta.getVendor());
+        assertEquals("c1", fromMeta.getComments("1").get(0));
+
+        // Invalid block type should throw IllegalArgumentException
+        byte[] invalid = data.clone();
+        invalid[0] = FlacMetadataBlock.PADDING;
+        try {
+            new FlacTags(new OggPacket(invalid));
+            fail("Expected IllegalArgumentException for non-comment block type");
+        } catch (IllegalArgumentException e) {
+            // Expected
+        }
+    }
 }
