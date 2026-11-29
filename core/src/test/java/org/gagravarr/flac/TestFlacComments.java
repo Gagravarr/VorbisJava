@@ -146,6 +146,8 @@ public class TestFlacComments extends TestCase {
         FlacMetadataBlock block = FlacMetadataBlock.create(new ByteArrayInputStream(lastBlockData));
         assertTrue(block.isLastMetadataBlock());
         assertEquals(FlacMetadataBlock.VORBIS_COMMENT, block.getType());
+        assertEquals(expectedLength - 4, IOUtils.getInt3BE(block.getData(), 1));
+        assertTrue((block.getData()[0] & FlacMetadataBlock.MASK_LASTBLOCK) != 0);
         FlacTags fromMeta = ((FlacTags.FlacTagsAsMetadata)block).getTags();
         assertEquals("A1", fromMeta.getVendor());
         assertEquals("c1", fromMeta.getComments("1").get(0));

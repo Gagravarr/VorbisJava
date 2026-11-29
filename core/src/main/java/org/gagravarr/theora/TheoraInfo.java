@@ -120,10 +120,10 @@ public class TheoraInfo extends HighLevelOggStreamPacket implements TheoraPacket
         data[36] = IOUtils.fromInt(colourSpace);
         IOUtils.putInt3BE(data, 37, nominalBitrate);
 
-        // Last two bytes are complicated...
-        int lastTwo = ((qualityHint << 5) + keyFrameNumberGranuleShift);
-        lastTwo = ((lastTwo) << 2) + pixelFormat;
-        lastTwo = lastTwo << 3; // last 3 bits padding
+        // Last two bytes are complicated: QUAL(6) | KFGSHIFT(5) | PF(2) | RES(3)
+        int lastTwo = ((qualityHint & 0x3f) << 10)
+                | ((keyFrameNumberGranuleShift & 0x1f) << 5)
+                | ((pixelFormat & 0x03) << 3);
         IOUtils.putInt2BE(data, 40, lastTwo);
 
         setData(data);

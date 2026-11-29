@@ -171,7 +171,7 @@ public class SkeletonFishead extends HighLevelOggStreamPacket implements Skeleto
         if (utc == null) {
             this.utc = null;
         } else {
-            if (utc.length() != 20) {
+            if (utc.length() != 20 || IOUtils.toUTF8Bytes(utc).length != 20) {
                 throw new IllegalArgumentException("Must be of the form YYYYMMDDTHHMMSS.sssZ");
             }
             this.utc = utc;

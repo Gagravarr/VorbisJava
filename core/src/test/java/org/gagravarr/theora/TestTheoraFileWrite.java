@@ -23,10 +23,12 @@ import junit.framework.TestCase;
 
 import org.gagravarr.ogg.OggFile;
 import org.gagravarr.ogg.OggPacket;
+import org.gagravarr.ogg.OggPacketReader;
 import org.gagravarr.ogg.OggStreamAudioData;
 import org.gagravarr.ogg.OggStreamAudioVisualData;
 import org.gagravarr.ogg.OggStreamIdentifier;
 import org.gagravarr.ogg.audio.OggAudioHeaders;
+import org.gagravarr.skeleton.SkeletonPacketFactory;
 
 /**
  * Tests for writing and round-tripping Theora packets and files
@@ -43,10 +45,10 @@ public class TestTheoraFileWrite extends TestCase {
         TheoraInfo info = new TheoraInfo();
         info.setFrameWidthMB(40);
         info.setFrameHeightMB(30);
-        info.setPictureRegionWidth(640);
-        info.setPictureRegionHeight(480);
+        info.setPictureRegionWidth(620);
+        info.setPictureRegionHeight(320);
         info.setPictureRegionXOffset(12);
-        info.setPictureRegionYOffset(140); // >= 128 to verify unsigned byte handling
+        info.setPictureRegionYOffset(140); // >= 128 to verify unsigned byte handling; 140+320 <= 480
         info.setFrameRateNumerator(30000);
         info.setFrameRateDenominator(1001);
         info.setPixelAspectNumerator(1);
@@ -67,8 +69,8 @@ public class TestTheoraFileWrite extends TestCase {
         assertEquals(30, parsed.getFrameHeightMB());
         assertEquals(640, parsed.getFrameWidth());
         assertEquals(480, parsed.getFrameHeight());
-        assertEquals(640, parsed.getPictureRegionWidth());
-        assertEquals(480, parsed.getPictureRegionHeight());
+        assertEquals(620, parsed.getPictureRegionWidth());
+        assertEquals(320, parsed.getPictureRegionHeight());
         assertEquals(12, parsed.getPictureRegionXOffset());
         assertEquals(140, parsed.getPictureRegionYOffset());
         assertEquals(30000, parsed.getFrameRateNumerator());
@@ -101,6 +103,12 @@ public class TestTheoraFileWrite extends TestCase {
         assertEquals(2, parsed.getComments("comment").size());
         assertEquals("Line 1", parsed.getComments("comment").get(0));
         assertEquals("Line 2", parsed.getComments("comment").get(1));
+
+        // Theora I §6.3 has no trailing framing bit; trailing zero padding must still parse
+        byte[] padded = Arrays.copyOf(pkt.getData(), pkt.getData().length + 4);
+        TheoraComments parsedPadded = new TheoraComments(new OggPacket(padded));
+        assertEquals("VorbisJava Theora Test", parsedPadded.getVendor());
+        assertEquals("Test Video", parsedPadded.getTitle());
 
         // Invalid packet type rejected
         byte[] bad = pkt.getData().clone();
@@ -250,14 +258,38 @@ public class TestTheoraFileWrite extends TestCase {
         assertTrue(origVideoCount > 0);
         assertTrue(origAudioCount > 0);
 
+        // Verify Ogg Skeleton EOS page precedes all media data packets
+        OggFile rawOgg = new OggFile(new ByteArrayInputStream(baos.toByteArray()));
+        OggPacketReader rawReader = rawOgg.getPacketReader();
+        OggPacket firstPkt = rawReader.getNextPacket();
+        assertTrue(SkeletonPacketFactory.isSkeletonStream(firstPkt));
+        int skelSid = firstPkt.getSid();
+        boolean sawSkeletonEos = false;
+        OggPacket rawPkt;
+        while ((rawPkt = rawReader.getNextPacket()) != null) {
+            if (rawPkt.getSid() == skelSid) {
+                if (rawPkt.isEndOfStream()) {
+                    assertEquals(0, rawPkt.getData().length);
+                    sawSkeletonEos = true;
+                }
+            } else if (rawPkt.getGranulePosition() > 0) {
+                assertTrue("Skeleton EOS must precede all media data pages", sawSkeletonEos);
+            }
+        }
+        assertTrue(sawSkeletonEos);
+        rawOgg.close();
+
         // Re-read the multiplexed Theora + Vorbis + Skeleton file
         TheoraFile tfIN = new TheoraFile(new OggFile(
                 new ByteArrayInputStream(baos.toByteArray())
         ));
 
         assertNotNull(tfIN.getSkeleton());
+        assertTrue(tfIN.getSkeleton().hasWholeStream());
         assertEquals(2, tfIN.getSkeleton().getFisbones().size());
         assertNotNull(tfIN.getSkeleton().getBoneForStream(tfIN.getSid()));
+        assertEquals(OggStreamIdentifier.THEORA_VIDEO.mimetype,
+                tfIN.getSkeleton().getBoneForStream(tfIN.getSid()).getContentType());
         assertNotNull(tfIN.getSkeleton().getBoneForStream(audioSid));
         assertEquals(OggStreamIdentifier.OGG_VORBIS.mimetype,
                 tfIN.getSkeleton().getBoneForStream(audioSid).getContentType());

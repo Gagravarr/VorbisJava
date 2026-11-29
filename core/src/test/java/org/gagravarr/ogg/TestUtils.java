@@ -103,7 +103,7 @@ public class TestUtils extends TestCase {
              (byte)0b11111000, (byte)0b10001000, (byte)0b10000000, (byte)0b10000000, (byte)0b10000000,
              // 6 bytes (extraBytes = 5): value = 1
              (byte)0b11111100, (byte)0b10000000, (byte)0b10000000, (byte)0b10000000, (byte)0b10000000, (byte)0b10000001,
-             // 7 bytes (extraBytes = 6): value = 0x1000000000L (all 6-bit continuation bytes: 1 << 30 = 0x40000000L)
+             // 7 bytes (extraBytes = 6): value = 1 << 30 = 0x40000000L
              (byte)0b11111110, (byte)0b10000001, (byte)0b10000000, (byte)0b10000000, (byte)0b10000000, (byte)0b10000000, (byte)0b10000000,
              // Broken continuation byte (missing high bit) -> returns 0
              (byte)0b11000010, (byte)0b00000001,

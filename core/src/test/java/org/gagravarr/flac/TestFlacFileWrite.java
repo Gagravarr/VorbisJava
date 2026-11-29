@@ -23,6 +23,7 @@ import junit.framework.TestCase;
 
 import org.gagravarr.ogg.OggFile;
 import org.gagravarr.ogg.OggPacket;
+import org.gagravarr.ogg.OggPacketReader;
 
 /**
  * Tests for writing and round-tripping with FlacOggFile and FLAC metadata blocks
@@ -125,6 +126,25 @@ public class TestFlacFileWrite extends TestCase {
         assertEquals(tagsSize, flacIN.getTags().getData().length);
 
         flacIN.close();
+
+        // Verify RFC 9639 §10.1 Ogg packet/granule layout directly
+        OggFile rawOgg = new OggFile(new ByteArrayInputStream(baos.toByteArray()));
+        OggPacketReader rawReader = rawOgg.getPacketReader();
+        OggPacket p0 = rawReader.getNextPacket();
+        assertTrue(p0.isBeginningOfStream());
+        assertEquals(51, p0.getData().length);
+        assertEquals(0L, p0.getGranulePosition());
+
+        OggPacket p1 = rawReader.getNextPacket();
+        assertEquals(0L, p1.getGranulePosition());
+        assertTrue((p1.getData()[0] & FlacMetadataBlock.MASK_LASTBLOCK) != 0);
+
+        OggPacket p2 = rawReader.getNextPacket();
+        assertNotNull(p2);
+        assertTrue(p2.isEndOfStream());
+        assertEquals(960L, p2.getGranulePosition());
+        assertNull(rawReader.getNextPacket());
+        rawOgg.close();
     }
 
     public void testWriteFromScratch() throws IOException {
@@ -154,6 +174,18 @@ public class TestFlacFileWrite extends TestCase {
         FlacOggFile out = new FlacOggFile(baos, info, tags);
         out.getFirstPacket().setNumberOfHeaderBlocks(1);
         out.close();
+
+        // Verify no invalid 0-byte audio EOS packet was emitted after the last metadata block
+        OggFile rawOgg = new OggFile(new ByteArrayInputStream(baos.toByteArray()));
+        OggPacketReader rawReader = rawOgg.getPacketReader();
+        OggPacket p0 = rawReader.getNextPacket();
+        assertTrue(p0.isBeginningOfStream());
+        assertEquals(0L, p0.getGranulePosition());
+        OggPacket p1 = rawReader.getNextPacket();
+        assertTrue(p1.isEndOfStream());
+        assertEquals(0L, p1.getGranulePosition());
+        assertNull(rawReader.getNextPacket());
+        rawOgg.close();
 
         FlacOggFile in = new FlacOggFile(new OggFile(
                 new ByteArrayInputStream(baos.toByteArray())

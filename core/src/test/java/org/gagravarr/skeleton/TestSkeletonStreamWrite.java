@@ -103,6 +103,13 @@ public class TestSkeletonStreamWrite extends TestCase {
         } catch (IllegalArgumentException e) {
             // Expected
         }
+        try {
+            // 20 Java chars, but 21 UTF-8 bytes
+            head.setUtc("20261127T123456.78\u00e9Z");
+            fail("Expected IllegalArgumentException for non-20-byte UTF-8 UTC string");
+        } catch (IllegalArgumentException e) {
+            // Expected
+        }
     }
 
     public void testFisboneRoundTrip() {

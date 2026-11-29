@@ -76,7 +76,8 @@ public class FlacTags extends VorbisStyleComments implements OggAudioTagsHeader 
          // This is the only metadata which needs the type
          //  and length in addition to the main data
          byte[] d = new byte[data.length+4];
-         d[0] = FlacMetadataBlock.VORBIS_COMMENT;
+         d[0] = type;
+         IOUtils.putInt3BE(d, 1, data.length);
          System.arraycopy(data, 0, d, 4, data.length);
          this.tags = new FlacTags(new OggPacket(d));
       }

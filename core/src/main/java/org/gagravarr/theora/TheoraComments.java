@@ -44,12 +44,11 @@ public class TheoraComments extends VorbisStyleComments implements TheoraPacket 
       return 7;
    }
    /**
-    * We think that Theora follows the Vorbis model, and has
-    *  a framing bit if the comments are null-padded
+    * Unlike Vorbis, Theora comment headers do not have a trailing framing bit.
     */
    @Override
    protected boolean hasFramingBit() {
-       return true;
+       return false;
    }
    /**
     * Magic string
