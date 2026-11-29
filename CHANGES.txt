@@ -1,5 +1,7 @@
 Version 0.11 (in progress)
- (no changes so far)
+ * Jacoco unit test coverage reports, and more test coverage
+ * Various bug fixes and error handling improvements
+ * Better write support for FLAC (Ogg and Native)
 
 Version 0.10 (2026-11-01)
  * Handle Theora streams with empty data packets
