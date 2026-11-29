@@ -36,11 +36,17 @@ public class TestFlacParser extends TestCase {
      private InputStream getTestFlacFile() throws IOException {
         return this.getClass().getResourceAsStream("/testFLAC.flac");
      }
+     private InputStream getTestFlacFileHeaderZeroSamples() throws IOException {
+        return this.getClass().getResourceAsStream("/testFLACHeaderZeroSamples.flac");
+     }
     private InputStream getTestFlacFileComments() throws IOException {
         return this.getClass().getResourceAsStream("/testFLACWithoutPadding.flac");
     }
      public void testFlacNative() throws Exception {
          doTestFlac(getTestFlacFile(), false);
+     }
+     public void testFlacNativeHeaderZeroSamples() throws Exception {
+         doTestFlac(getTestFlacFileHeaderZeroSamples(), false);
      }
      public void testFlacOgg() throws Exception {
          doTestFlac(getTestOggFile(), true);

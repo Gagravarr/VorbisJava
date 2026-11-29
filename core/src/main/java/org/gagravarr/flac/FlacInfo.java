@@ -80,7 +80,15 @@ public class FlacInfo extends FlacMetadataBlock {
      * Reads the Info from the specified data
      */
     public FlacInfo(byte[] data, int offset) {
-        super(STREAMINFO);
+        this(STREAMINFO, data, offset);
+    }
+
+    /**
+     * Reads the Info from the specified data, preserving the metadata block type byte
+     *  (including the last-metadata-block flag if set)
+     */
+    protected FlacInfo(byte type, byte[] data, int offset) {
+        super(type);
 
         // Grab the range numbers
         minimumBlockSize = IOUtils.getIntBE(

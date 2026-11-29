@@ -36,6 +36,9 @@ public class TestFlacFileRead extends TestCase {
    private InputStream getTestFlacFile() throws IOException {
       return this.getClass().getResourceAsStream("/testFLAC.flac");
    }
+   private InputStream getTestFlacHeaderZeroSamplesFile() throws IOException {
+      return this.getClass().getResourceAsStream("/testFLACHeaderZeroSamples.flac");
+   }
 
    private FlacFile flac;
    @Override
@@ -93,10 +96,21 @@ public class TestFlacFileRead extends TestCase {
        // TODO Check some native-specific parts
 
        // Check the rest
-       assertFlacContents(flac);
+       assertFlacContents(flac, true);
 
        // Re-open, compute the stats and check
        flac = new FlacNativeFile(getTestFlacFile());
+       assertFlacStatistics(flac);
+   }
+
+   public void testReadFlacNativeHeaderZeroSamples() throws IOException {
+       flac = new FlacNativeFile(getTestFlacHeaderZeroSamplesFile());
+
+       // Header has 0 samples / 0 duration, all other metadata and audio match
+       assertFlacContents(flac, false);
+
+       // Re-open, compute the stats and verify duration is calculated from audio frames
+       flac = new FlacNativeFile(getTestFlacHeaderZeroSamplesFile());
        assertFlacStatistics(flac);
    }
 
@@ -107,6 +121,10 @@ public class TestFlacFileRead extends TestCase {
     *  against the test files.
     */
    protected void assertFlacContents(FlacFile flac) throws IOException {
+      assertFlacContents(flac, true);
+   }
+
+   protected void assertFlacContents(FlacFile flac, boolean hasSampleCount) throws IOException {
       // Check the info
       FlacInfo info = flac.getInfo();
       assertNotNull(info);
@@ -119,9 +137,13 @@ public class TestFlacFileRead extends TestCase {
       assertEquals(44100, info.getSampleRate());
       assertEquals(16, info.getBitsPerSample());
       assertEquals(2, info.getNumChannels());
-      assertEquals(0x3c0, info.getNumberOfSamples());
-
-      assertEquals(0.02, info.getDurationSeconds(), 0.005);
+      if (hasSampleCount) {
+         assertEquals(0x3c0, info.getNumberOfSamples());
+         assertEquals(0.02, info.getDurationSeconds(), 0.005);
+      } else {
+         assertEquals(0, info.getNumberOfSamples());
+         assertEquals(0.0, info.getDurationSeconds(), 0.0);
+      }
 
       // Check the basics of the comments
       FlacTags tags = flac.getTags();
