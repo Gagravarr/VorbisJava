@@ -61,7 +61,7 @@ public abstract class FlacMetadataBlock extends FlacFrame {
 
       switch(blockType) {
          case STREAMINFO:
-            return new FlacInfo(data, 0);
+            return new FlacInfo(type, data, 0);
          case VORBIS_COMMENT:
             return new FlacTags.FlacTagsAsMetadata(type, data);
          default:

@@ -71,7 +71,9 @@ public class FlacFirstOggPacket extends HighLevelOggStreamPacket {
             baos.write(minorVersion);
             IOUtils.writeInt2BE(baos, numberOfHeaderBlocks);
             baos.write(IOUtils.toUTF8Bytes("fLaC"));
-            baos.write(info.getData());
+            byte[] infoData = info.getData();
+            infoData[0] = (byte)(infoData[0] & FlacMetadataBlock.MASK_BLOCKTYPE);
+            baos.write(infoData);
         } catch(IOException e) {
             // Should never happen!
             throw new RuntimeException(e);

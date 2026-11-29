@@ -251,4 +251,80 @@ public class TestFlacFileWrite extends TestCase {
         assertEquals(FlacMetadataBlock.PADDING, recreatedPad.getType());
         assertTrue(recreatedPad.isLastMetadataBlock());
     }
+
+    public void testNativeReadWriteRead() throws IOException {
+        FlacNativeFile orig = new FlacNativeFile(
+                this.getClass().getResourceAsStream("/testFLAC.flac")
+        );
+        byte[] origSignature = orig.getInfo().getSignature().clone();
+        FlacInfo info = orig.getInfo();
+        info.setNumberOfSamples(0);
+
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        FlacNativeFile out = new FlacNativeFile(baos, info, orig.getTags());
+        FlacAudioFrame frame;
+        byte[] origFrameData = null;
+        while ((frame = orig.getNextAudioPacket()) != null) {
+            origFrameData = frame.getData().clone();
+            out.writeAudioData(frame);
+        }
+        orig.close();
+        out.close();
+
+        // Re-read the written native FLAC file
+        FlacNativeFile in = new FlacNativeFile(new ByteArrayInputStream(baos.toByteArray()));
+        assertEquals(0, in.getInfo().getNumberOfSamples());
+        assertEquals(0.0, in.getInfo().getDurationSeconds(), 0.0);
+        assertEquals(44100, in.getInfo().getSampleRate());
+        assertEquals(16, in.getInfo().getBitsPerSample());
+        assertEquals(2, in.getInfo().getNumChannels());
+        assertTrue(Arrays.equals(origSignature, in.getInfo().getSignature()));
+        assertEquals("Test Title", in.getTags().getTitle());
+        assertEquals("Test Artist", in.getTags().getArtist());
+        assertEquals(7, in.getTags().getAllComments().size());
+
+        FlacAudioFrame readFrame = in.getNextAudioPacket();
+        assertNotNull(readFrame);
+        assertEquals(960, readFrame.getBlockSize());
+        assertTrue(Arrays.equals(origFrameData, readFrame.getData()));
+        assertNull(in.getNextAudioPacket());
+        in.close();
+
+        // Verify FlacAudioStatistics computes duration even with 0 samples in header
+        FlacNativeFile statsIn = new FlacNativeFile(new ByteArrayInputStream(baos.toByteArray()));
+        FlacAudioStatistics stats = new FlacAudioStatistics(statsIn);
+        stats.calculate();
+        assertEquals(0.02, stats.getDurationSeconds(), 0.005);
+        assertEquals(1, stats.getAudioFramesCount());
+        statsIn.close();
+    }
+
+    public void testNativeWriteStreamInfoOnly() throws IOException {
+        FlacInfo info = new FlacInfo();
+        info.setMinimumBlockSize(4096);
+        info.setMaximumBlockSize(4096);
+        info.setSampleRate(48000);
+        info.setNumChannels(1);
+        info.setBitsPerSample(16);
+        info.setNumberOfSamples(0);
+
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        FlacNativeFile out = new FlacNativeFile(baos, info, null);
+        out.close();
+
+        byte[] written = baos.toByteArray();
+        // 4 bytes "fLaC" + 4 bytes STREAMINFO header + 34 bytes STREAMINFO
+        assertEquals(42, written.length);
+        assertTrue((written[4] & FlacMetadataBlock.MASK_LASTBLOCK) != 0);
+
+        FlacNativeFile in = new FlacNativeFile(new ByteArrayInputStream(written));
+        assertTrue(in.getInfo().isLastMetadataBlock());
+        assertEquals(48000, in.getInfo().getSampleRate());
+        assertEquals(1, in.getInfo().getNumChannels());
+        assertEquals(16, in.getInfo().getBitsPerSample());
+        assertEquals(0, in.getInfo().getNumberOfSamples());
+        assertNull(in.getTags());
+        assertNull(in.getNextAudioPacket());
+        in.close();
+    }
 }
