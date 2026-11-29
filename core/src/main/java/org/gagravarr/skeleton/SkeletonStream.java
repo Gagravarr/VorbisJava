@@ -53,6 +53,10 @@ public class SkeletonStream {
      *  serial numbers)
      */
     public SkeletonStream(int[] sids) {
+        this.hasWholeStream = false;
+        this.fisbones = new ArrayList<SkeletonFisbone>();
+        this.bonesByStream = new HashMap<Integer, SkeletonFisbone>();
+        this.keyFrames = new ArrayList<SkeletonKeyFramePacket>();
         this.fishead = new SkeletonFishead();
         for (int sid : sids) {
             addBoneForStream(sid);
@@ -122,13 +126,13 @@ public class SkeletonStream {
      * Adds a new fisbone for the given stream
      */
     public SkeletonFisbone addBoneForStream(int sid) {
-        SkeletonFisbone bone = new SkeletonFisbone();
-        bone.setSerialNumber(sid);
-        fisbones.add(bone);
-
         if (sid == -1 || bonesByStream.containsKey(sid)) {
             throw new IllegalArgumentException("Invalid / duplicate sid " + sid);
         }
+
+        SkeletonFisbone bone = new SkeletonFisbone();
+        bone.setSerialNumber(sid);
+        fisbones.add(bone);
         bonesByStream.put(sid, bone);
 
         return bone;

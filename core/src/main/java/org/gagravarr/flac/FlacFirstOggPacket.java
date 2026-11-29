@@ -65,11 +65,12 @@ public class FlacFirstOggPacket extends HighLevelOggStreamPacket {
     public OggPacket write() {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try {
-            baos.write("FLAC".getBytes("ASCII"));
+            baos.write(0x7f);
+            baos.write(IOUtils.toUTF8Bytes("FLAC"));
             baos.write(majorVersion);
             baos.write(minorVersion);
             IOUtils.writeInt2BE(baos, numberOfHeaderBlocks);
-            baos.write("fLaC".getBytes("ASCII"));
+            baos.write(IOUtils.toUTF8Bytes("fLaC"));
             baos.write(info.getData());
         } catch(IOException e) {
             // Should never happen!

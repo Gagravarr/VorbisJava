@@ -73,20 +73,27 @@ public class FlacOggFile extends FlacFile implements OggAudioHeaders {
             }
         }
 
+        if (p == null) {
+            throw new IllegalArgumentException("Supplied File is not Flac");
+        }
+
         // First packet is special
         firstPacket = new FlacFirstOggPacket(p);
         info = firstPacket.getInfo();
 
         // Next must be the Tags (Comments)
-        tags = new FlacTags(r.getNextPacketWithSid(sid));
+        OggPacket tagsPacket = r.getNextPacketWithSid(sid);
+        tags = new FlacTags(tagsPacket);
 
-        // Then continue until the last metadata
+        // Then continue until the last metadata (unless tags was already last)
         otherMetadata = new ArrayList<FlacMetadataBlock>();
-        while( (p = r.getNextPacketWithSid(sid)) != null ) {
-            FlacMetadataBlock block = FlacMetadataBlock.create(new ByteArrayInputStream(p.getData()));
-            otherMetadata.add(block);
-            if(block.isLastMetadataBlock()) {
-                break;
+        if ((tagsPacket.getData()[0] & FlacMetadataBlock.MASK_LASTBLOCK) == 0) {
+            while( (p = r.getNextPacketWithSid(sid)) != null ) {
+                FlacMetadataBlock block = FlacMetadataBlock.create(new ByteArrayInputStream(p.getData()));
+                otherMetadata.add(block);
+                if(block.isLastMetadataBlock()) {
+                    break;
+                }
             }
         }
 
@@ -141,6 +148,9 @@ public class FlacOggFile extends FlacFile implements OggAudioHeaders {
     public FlacAudioFrame getNextAudioPacket() throws IOException {
         OggPacket p = null;
         while( (p = r.getNextPacketWithSid(sid)) != null ) {
+            if(p.getData().length == 0 && p.isEndOfStream()) {
+                return null;
+            }
             return new FlacAudioFrame(p.getData(), info);
         }
         return null;
@@ -189,14 +199,30 @@ public class FlacOggFile extends FlacFile implements OggAudioHeaders {
     public void close() throws IOException {
         if(r != null) {
             r = null;
-            ogg.close();
-            ogg = null;
+            if(ogg != null) {
+                ogg.close();
+                ogg = null;
+            }
         }
         if(w != null) {
             w.bufferPacket(firstPacket.write(), true);
-            w.bufferPacket(tags.write(), false);
-            // TODO Write the others
-            //w.bufferPacket(setup.write(), true);
+            OggPacket tagsPacket = tags.write();
+            if(otherMetadata == null || otherMetadata.isEmpty()) {
+                tagsPacket.getData()[0] = (byte)(tagsPacket.getData()[0] | FlacMetadataBlock.MASK_LASTBLOCK);
+                w.bufferPacket(tagsPacket, true);
+            } else {
+                w.bufferPacket(tagsPacket, false);
+                for(int i=0; i<otherMetadata.size(); i++) {
+                    byte[] metaData = otherMetadata.get(i).getData();
+                    boolean last = (i == otherMetadata.size() - 1);
+                    if(last) {
+                        metaData[0] = (byte)(metaData[0] | FlacMetadataBlock.MASK_LASTBLOCK);
+                    } else {
+                        metaData[0] = (byte)(metaData[0] & FlacMetadataBlock.MASK_BLOCKTYPE);
+                    }
+                    w.bufferPacket(new OggPacket(metaData), last);
+                }
+            }
 
             long lastGranule = 0;
             for(FlacAudioFrame fa : writtenAudio) {

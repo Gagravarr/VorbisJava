@@ -365,8 +365,10 @@ public class TheoraFile extends HighLevelOggStreamPacket implements Closeable {
     public void close() throws IOException {
         if (r != null) {
             r = null;
-            ogg.close();
-            ogg = null;
+            if (ogg != null) {
+                ogg.close();
+                ogg = null;
+            }
         }
         if (w != null) {
             // First, write the initial packet of each stream
@@ -409,27 +411,32 @@ public class TheoraFile extends HighLevelOggStreamPacket implements Closeable {
             }
 
             // Write the audio visual data, along with their granules
-            long lastGranule = 0;
+            Map<OggPacketWriter, Long> lastGranules = new HashMap<OggPacketWriter, Long>();
             for (AudioVisualDataAndSid avData : writtenPackets) {
                 OggPacketWriter avw = w;
                 if (avData.sid != sid) {
-                    avw = soundtrackWriters.get(avData.sid);
+                    OggAudioStreamHeaders audio = soundtracks.get(avData.sid);
+                    avw = soundtrackWriters.get(audio);
                 }
 
-                // Update the granule position as we go
-                // TODO Is this the correct logic for multi-stream writing?
+                // Flush pending pages if needed before buffering the next packet
+                if(avw.getSizePendingFlush() > 16384) {
+                    avw.flush();
+                }
+
+                // Update the granule position per stream writer as we go
+                Long prev = lastGranules.get(avw);
+                long lastGranule = (prev == null ? 0 : prev.longValue());
                 if(avData.data.getGranulePosition() >= 0 &&
                         lastGranule != avData.data.getGranulePosition()) {
                     avw.flush();
                     lastGranule = avData.data.getGranulePosition();
                     avw.setGranulePosition(lastGranule);
+                    lastGranules.put(avw, lastGranule);
                 }
 
-                // Write the data, flushing if needed
+                // Buffer the data (final buffered packet will receive EOS on close)
                 avw.bufferPacket(avData.data.write());
-                if(avw.getSizePendingFlush() > 16384) {
-                    avw.flush();
-                }
             }
 
             // Close down all our writers

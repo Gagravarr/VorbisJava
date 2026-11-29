@@ -8,6 +8,7 @@
 # Everyone want's their own Eclipse setup
 .project
 .classpath
+/.settings/
 
 # Skip the build directories
 /target/
