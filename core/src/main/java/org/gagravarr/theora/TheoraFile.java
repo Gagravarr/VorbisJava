@@ -35,6 +35,7 @@ import org.gagravarr.ogg.OggPacketReader;
 import org.gagravarr.ogg.OggPacketWriter;
 import org.gagravarr.ogg.OggStreamAudioData;
 import org.gagravarr.ogg.OggStreamAudioVisualData;
+import org.gagravarr.ogg.OggStreamIdentifier;
 import org.gagravarr.ogg.OggStreamVideoData;
 import org.gagravarr.ogg.audio.OggAudioHeaders;
 import org.gagravarr.ogg.audio.OggAudioStreamHeaders;
@@ -234,6 +235,18 @@ public class TheoraFile extends HighLevelOggStreamPacket implements Closeable {
         }
 
         skeleton = new SkeletonStream(sidsA);
+        if (sid != -1) {
+            skeleton.getBoneForStream(sid).setContentType(
+                    OggStreamIdentifier.THEORA_VIDEO.mimetype
+            );
+        }
+        for (Map.Entry<Integer, OggAudioStreamHeaders> entry : soundtracks.entrySet()) {
+            if (entry.getKey() != -1) {
+                skeleton.getBoneForStream(entry.getKey()).setContentType(
+                        entry.getValue().getType().mimetype
+                );
+            }
+        }
     }
 
     /**
@@ -365,8 +378,10 @@ public class TheoraFile extends HighLevelOggStreamPacket implements Closeable {
     public void close() throws IOException {
         if (r != null) {
             r = null;
-            ogg.close();
-            ogg = null;
+            if (ogg != null) {
+                ogg.close();
+                ogg = null;
+            }
         }
         if (w != null) {
             // First, write the initial packet of each stream
@@ -384,14 +399,10 @@ public class TheoraFile extends HighLevelOggStreamPacket implements Closeable {
                 aw.bufferPacket(audio.getInfo().write(), true);
             }
 
-            // Next, provide the rest of the skeleton information, to
-            //  make it easy to work out what's what
+            // Next, provide the fisbone skeleton headers describing each stream
             if (skeleton != null) {
                 for (SkeletonFisbone bone : skeleton.getFisbones()) {
                     sw.bufferPacket(bone.write(), true);
-                }
-                for (SkeletonKeyFramePacket frame : skeleton.getKeyFrames()) {
-                    sw.bufferPacket(frame.write(), true);
                 }
             }
 
@@ -408,38 +419,51 @@ public class TheoraFile extends HighLevelOggStreamPacket implements Closeable {
                 }
             }
 
+            // Skeleton index packets (v4) and the Skeleton EOS page MUST appear
+            //  before any media content pages of other logical bitstreams
+            if (sw != null) {
+                for (SkeletonKeyFramePacket frame : skeleton.getKeyFrames()) {
+                    if (frame.getData().length > 0) {
+                        sw.bufferPacket(frame.write(), true);
+                    }
+                }
+                sw.close();
+                sw = null;
+            }
+
             // Write the audio visual data, along with their granules
-            long lastGranule = 0;
+            Map<OggPacketWriter, Long> lastGranules = new HashMap<OggPacketWriter, Long>();
             for (AudioVisualDataAndSid avData : writtenPackets) {
                 OggPacketWriter avw = w;
                 if (avData.sid != sid) {
-                    avw = soundtrackWriters.get(avData.sid);
+                    OggAudioStreamHeaders audio = soundtracks.get(avData.sid);
+                    avw = soundtrackWriters.get(audio);
                 }
 
-                // Update the granule position as we go
-                // TODO Is this the correct logic for multi-stream writing?
+                // Flush pending pages if needed before buffering the next packet
+                if(avw.getSizePendingFlush() > 16384) {
+                    avw.flush();
+                }
+
+                // Update the granule position per stream writer as we go
+                Long prev = lastGranules.get(avw);
+                long lastGranule = (prev == null ? 0 : prev.longValue());
                 if(avData.data.getGranulePosition() >= 0 &&
                         lastGranule != avData.data.getGranulePosition()) {
                     avw.flush();
                     lastGranule = avData.data.getGranulePosition();
                     avw.setGranulePosition(lastGranule);
+                    lastGranules.put(avw, lastGranule);
                 }
 
-                // Write the data, flushing if needed
+                // Buffer the data (final buffered packet will receive EOS on close)
                 avw.bufferPacket(avData.data.write());
-                if(avw.getSizePendingFlush() > 16384) {
-                    avw.flush();
-                }
             }
 
-            // Close down all our writers
+            // Close down remaining media writers
             w.close();
             w = null;
 
-            if (sw != null) {
-                sw.close();
-                sw = null;
-            }
             for (OggPacketWriter aw : soundtrackWriters.values()) {
                 aw.close();
             }

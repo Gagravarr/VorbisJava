@@ -123,4 +123,50 @@ public class TestVorbisFileWrite extends TestCase {
         // All done
         vfIN.close();
     }
+
+    public void testModifyInfoAndCommentsRoundTrip() throws IOException {
+        OggFile in = new OggFile(getTestFile());
+        VorbisFile vfOrig = new VorbisFile(in);
+
+        VorbisInfo info = vfOrig.getInfo();
+        info.setChannels(1);
+        info.setRate(48000);
+        info.setBitrateLower(32000);
+        info.setBitrateNominal(64000);
+        info.setBitrateUpper(128000);
+        info.setBlocksize0(256);
+        info.setBlocksize1(2048);
+
+        VorbisComments comments = vfOrig.getComment();
+        comments.setVendor("VorbisJava Modified");
+        comments.removeAllComments();
+        comments.addComment("title", "Caf\u00e9 Song");
+        comments.addComment("tracknumber", "12");
+
+        int customSid = 0x123456;
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        VorbisFile vfOUT = new VorbisFile(baos, customSid, info, comments, vfOrig.getSetup());
+        VorbisAudioData vad;
+        while ((vad = vfOrig.getNextAudioPacket()) != null) {
+            vfOUT.writeAudioData(vad);
+        }
+        vfOrig.close();
+        vfOUT.close();
+
+        VorbisFile vfIN = new VorbisFile(new OggFile(
+                new ByteArrayInputStream(baos.toByteArray())
+        ));
+        assertEquals(customSid, vfIN.getSid());
+        assertEquals(1, vfIN.getInfo().getChannels());
+        assertEquals(48000, vfIN.getInfo().getRate());
+        assertEquals(32000, vfIN.getInfo().getBitrateLower());
+        assertEquals(64000, vfIN.getInfo().getBitrateNominal());
+        assertEquals(128000, vfIN.getInfo().getBitrateUpper());
+        assertEquals(256, vfIN.getInfo().getBlocksize0());
+        assertEquals(2048, vfIN.getInfo().getBlocksize1());
+        assertEquals("VorbisJava Modified", vfIN.getComment().getVendor());
+        assertEquals("Caf\u00e9 Song", vfIN.getComment().getTitle());
+        assertEquals(12, vfIN.getComment().getTrackNumberNumeric());
+        vfIN.close();
+    }
 }

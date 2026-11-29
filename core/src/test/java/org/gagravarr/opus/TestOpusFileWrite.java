@@ -263,5 +263,50 @@ public class TestOpusFileWrite extends AbstractOpusTest {
            count++;
         }
         assertEquals(data.length, count);
+        opus.close();
+    }
+
+    public void testModifyInfoAndTagsRoundTrip() throws IOException {
+        OpusInfo info = new OpusInfo();
+        info.setNumChannels(1);
+        info.setPreSkip(384);
+        info.setSampleRate(48000);
+        info.setOutputGain(256);
+
+        OpusTags tags = new OpusTags();
+        tags.setVendor("Opus Test Vendor");
+        tags.addComment("title", "\u00d6pus Track");
+        tags.addComment("tracknumber", "3");
+
+        int customSid = 0x334455;
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        OpusFile out = new OpusFile(baos, customSid, info, tags);
+        assertEquals(50, out.getMaxPacketsPerPage());
+        out.setMaxPacketsPerPage(-1);
+        assertEquals(-1, out.getMaxPacketsPerPage());
+
+        OpusAudioData pkt = new OpusAudioData(new byte[] { 0, 1, 2, 3, 4 });
+        pkt.setGranulePosition(960);
+        out.writeAudioData(pkt);
+        out.close();
+
+        OpusFile in = new OpusFile(new OggFile(
+                new ByteArrayInputStream(baos.toByteArray())
+        ));
+        assertEquals(customSid, in.getSid());
+        assertEquals(1, in.getInfo().getNumChannels());
+        assertEquals(384, in.getInfo().getPreSkip());
+        assertEquals(48000, in.getInfo().getSampleRate());
+        assertEquals(256, in.getInfo().getOutputGain());
+        assertEquals("Opus Test Vendor", in.getTags().getVendor());
+        assertEquals("\u00d6pus Track", in.getTags().getTitle());
+        assertEquals(3, in.getTags().getTrackNumberNumeric());
+
+        OpusAudioData readPkt = in.getNextAudioPacket();
+        assertNotNull(readPkt);
+        assertEquals(5, readPkt.getData().length);
+        assertEquals(960, readPkt.getGranulePosition());
+        assertNull(in.getNextAudioPacket());
+        in.close();
     }
 }

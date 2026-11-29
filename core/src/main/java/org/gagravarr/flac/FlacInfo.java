@@ -112,7 +112,7 @@ public class FlacInfo extends FlacMetadataBlock {
         sampleRate = (next[0]<<12) + (next[1]<<4) + ((next[2]&0xf0)>>4);
         numChannels = ((next[2] & 0x0e) >> 1) + 1;
         bitsPerSample = ((next[2]&0x01)<<4) + ((next[3]&0xf0)>>4) + 1;
-        numberOfSamples = ((next[3]&0x0f)<<30) + (next[4]<<24) + 
+        numberOfSamples = ((long)(next[3]&0x0f)<<32) + ((long)next[4]<<24) +
                 (next[5]<<16) + (next[6]<<8) + next[7];
 
         // Get the signature
@@ -128,9 +128,17 @@ public class FlacInfo extends FlacMetadataBlock {
         IOUtils.writeInt3BE(out, minimumFrameSize);
         IOUtils.writeInt3BE(out, maximumFrameSize);
 
-        // Write the rates/channels/samples
-        // TODO
-        out.write(new byte[8]);
+        // Write the rates/channels/samples (20 + 3 + 5 + 36 = 64 bits)
+        int ch = Math.max(0, numChannels - 1);
+        int bps = Math.max(0, bitsPerSample - 1);
+        out.write((sampleRate >>> 12) & 0xff);
+        out.write((sampleRate >>> 4) & 0xff);
+        out.write(((sampleRate & 0x0f) << 4) | ((ch & 0x07) << 1) | ((bps >>> 4) & 0x01));
+        out.write(((bps & 0x0f) << 4) | (int)((numberOfSamples >>> 32) & 0x0f));
+        out.write((int)((numberOfSamples >>> 24) & 0xff));
+        out.write((int)((numberOfSamples >>> 16) & 0xff));
+        out.write((int)((numberOfSamples >>> 8) & 0xff));
+        out.write((int)(numberOfSamples & 0xff));
 
         // Write the signature
         out.write(signature);

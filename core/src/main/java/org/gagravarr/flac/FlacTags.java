@@ -32,7 +32,7 @@ public class FlacTags extends VorbisStyleComments implements OggAudioTagsHeader 
       
       // Verify the type
       byte type = getData()[0];
-      if(type != FlacMetadataBlock.VORBIS_COMMENT) {
+      if((type & FlacMetadataBlock.MASK_BLOCKTYPE) != FlacMetadataBlock.VORBIS_COMMENT) {
          throw new IllegalArgumentException("Invalid type " + type);
       }
    }
@@ -61,7 +61,7 @@ public class FlacTags extends VorbisStyleComments implements OggAudioTagsHeader 
    @Override
    public void populateMetadataHeader(byte[] b, int dataLength) {
       b[0] = FlacMetadataBlock.VORBIS_COMMENT;
-      IOUtils.putInt3BE(b, 1, dataLength);
+      IOUtils.putInt3BE(b, 1, dataLength - 4);
    }
    @Override
    protected void populateMetadataFooter(OutputStream out) {
@@ -76,7 +76,8 @@ public class FlacTags extends VorbisStyleComments implements OggAudioTagsHeader 
          // This is the only metadata which needs the type
          //  and length in addition to the main data
          byte[] d = new byte[data.length+4];
-         d[0] = FlacMetadataBlock.VORBIS_COMMENT;
+         d[0] = type;
+         IOUtils.putInt3BE(d, 1, data.length);
          System.arraycopy(data, 0, d, 4, data.length);
          this.tags = new FlacTags(new OggPacket(d));
       }

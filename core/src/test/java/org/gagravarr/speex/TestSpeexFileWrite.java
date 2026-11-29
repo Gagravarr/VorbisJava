@@ -121,4 +121,57 @@ public class TestSpeexFileWrite extends TestCase {
         // Tidy up
         spIN.close();
     }
+
+    public void testModifyInfoAndTagsRoundTrip() throws IOException {
+        SpeexInfo info = new SpeexInfo();
+        info.setVersionString("1.2rc1-test");
+        info.setVersionId(1);
+        info.setRate(16000);
+        info.setMode(1);
+        info.setModeBitstreamVersion(4);
+        info.setNumChannels(1);
+        info.setBitrate(15000);
+        info.setFrameSize(320);
+        info.setVbr(1);
+        info.setFramesPerPacket(2);
+
+        SpeexTags tags = new SpeexTags();
+        tags.setVendor("Speex Test Vendor");
+        tags.addComment("title", "Sp\u00e9\u00e9x Track");
+        tags.addComment("artist", "Speaker");
+
+        int customSid = 0x223344;
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        SpeexFile spOut = new SpeexFile(baos, customSid, info, tags);
+        SpeexAudioData ad1 = new SpeexAudioData(new byte[] { 1, 2, 3, 4 });
+        ad1.setGranulePosition(320);
+        spOut.writeAudioData(ad1);
+        spOut.close();
+
+        SpeexFile spIN = new SpeexFile(new OggFile(
+                new ByteArrayInputStream(baos.toByteArray())
+        ));
+        assertEquals(customSid, spIN.getSid());
+        assertEquals("1.2rc1-test", spIN.getInfo().getVersionString());
+        assertEquals(1, spIN.getInfo().getVersionId());
+        assertEquals(16000, spIN.getInfo().getRate());
+        assertEquals(1, spIN.getInfo().getMode());
+        assertEquals(4, spIN.getInfo().getModeBitstreamVersion());
+        assertEquals(1, spIN.getInfo().getNumChannels());
+        assertEquals(15000, spIN.getInfo().getBitrate());
+        assertEquals(320, spIN.getInfo().getFrameSize());
+        assertEquals(1, spIN.getInfo().getVbr());
+        assertEquals(2, spIN.getInfo().getFramesPerPacket());
+
+        assertEquals("Speex Test Vendor", spIN.getTags().getVendor());
+        assertEquals("Sp\u00e9\u00e9x Track", spIN.getTags().getTitle());
+        assertEquals("Speaker", spIN.getTags().getArtist());
+
+        SpeexAudioData readAd = spIN.getNextAudioPacket();
+        assertNotNull(readAd);
+        assertEquals(4, readAd.getData().length);
+        assertEquals(320, readAd.getGranulePosition());
+        assertNull(spIN.getNextAudioPacket());
+        spIN.close();
+    }
 }

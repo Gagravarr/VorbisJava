@@ -52,7 +52,7 @@ public class IOUtils {
         return b;
     }
     public static byte fromInt(int i) {
-        if(i > 256) {
+        if(i > 255) {
             throw new IllegalArgumentException("Number " + i + " too big");
         }
         if(i > 127) {
@@ -141,15 +141,15 @@ public class IOUtils {
         return (i3 << 24) + (i2 << 16) + (i1 << 8) + (i0 << 0);
     }
     public static long getInt(int i0, int i1, int i2, int i3, int i4) {
-        return (i4 << 32) + (i3 << 24) + (i2 << 16) + (i1 << 8) + (i0 << 0);
+        return ((long)i4 << 32) + ((long)i3 << 24) + (i2 << 16) + (i1 << 8) + (i0 << 0);
     }
     public static long getInt(int i0, int i1, int i2, int i3, int i4, int i5, int i6, int i7) {
         // Special check for all 0xff, to avoid overflowing long
-        if (i0 == 255 && i1 == 255 && i3 == 255 && i4 == 255 && i5 == 255 && i6 == 255 && i7 == 255) return -1l;
+        if (i0 == 255 && i1 == 255 && i2 == 255 && i3 == 255 && i4 == 255 && i5 == 255 && i6 == 255 && i7 == 255) return -1l;
         // Otherwise normal convert
-        return (long)(i7 << 56) + (long)(i6 << 48) +
-                (long)(i5 << 40) + (long)(i4 << 32) +
-                (i3 << 24) + (i2 << 16) + (i1 << 8) + (i0 << 0);
+        return ((long)i7 << 56) + ((long)i6 << 48) +
+                ((long)i5 << 40) + ((long)i4 << 32) +
+                ((long)i3 << 24) + (i2 << 16) + (i1 << 8) + (i0 << 0);
     }
 
 
@@ -193,7 +193,7 @@ public class IOUtils {
         return (i0 << 16) + (i1 << 8) + (i2 << 0);
     }
     public static long getIntBE(int i0, int i1, int i2, int i3) {
-        return (i0 << 24) + (i1 << 16) + (i2 << 8) + (i3 << 0);
+        return ((long)i0 << 24) + (i1 << 16) + (i2 << 8) + (i3 << 0);
     }
 
 
